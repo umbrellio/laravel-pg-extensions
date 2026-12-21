@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Umbrellio\Postgres\Schema;
 
-use Doctrine\DBAL\DriverManager;
 use Illuminate\Database\Schema\Blueprint as BaseBlueprint;
 use Illuminate\Database\Schema\ColumnDefinition;
 use Illuminate\Support\Facades\Schema;
@@ -123,7 +122,7 @@ class Blueprint extends BaseBlueprint
             $index = $this->createIndexName($unique === false ? 'index' : 'unique', $index);
         }
 
-        return array_key_exists($index, $this->getSchemaManager()->listTableIndexes($this->getTable()));
+        return Schema::hasIndex($this->getTable(), $index);
     }
 
     /**
@@ -175,17 +174,6 @@ class Blueprint extends BaseBlueprint
     public function daterange(string $column): Fluent
     {
         return $this->addColumn(DateRangeType::TYPE_NAME, $column);
-    }
-
-    /**
-     * @codeCoverageIgnore
-     */
-    protected function getSchemaManager()
-    {
-        /** @scrutinizer ignore-call */
-        $connection = Schema::getConnection();
-        $doctrineConnection = DriverManager::getConnection($connection->getConfig());
-        return $doctrineConnection->getSchemaManager();
     }
 
     private function addExtendedCommand(string $fluent, string $name, array $parameters = []): Fluent

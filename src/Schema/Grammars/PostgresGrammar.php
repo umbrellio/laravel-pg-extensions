@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Umbrellio\Postgres\Schema\Grammars;
 
+use Illuminate\Database\Query\Expression;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Grammars\PostgresGrammar as BasePostgresGrammar;
 use Illuminate\Support\Fluent;
+use Illuminate\Support\Str;
 use Umbrellio\Postgres\Compilers\AttachPartitionCompiler;
 use Umbrellio\Postgres\Compilers\CheckCompiler;
 use Umbrellio\Postgres\Compilers\CreateCompiler;
@@ -34,6 +36,20 @@ class PostgresGrammar extends BasePostgresGrammar
             $this->getColumns($blueprint),
             compact('like', 'ifNotExists')
         );
+    }
+
+    public function compileChange(Blueprint $blueprint, Fluent $command, ...$args)
+    {
+        $sql = parent::compileChange($blueprint, $command, ...$args);
+        $column = $command->column;
+        $using = $column->using ?? $this->wrap($column) . '::' . $this->getType($column);
+        if ($using instanceof Expression) {
+            $using = $using->getValue($this);
+        }
+        $type = 'alter column ' . $this->wrap($column) . ' type ' . $this->getType($column)
+            . $this->modifyCollate($blueprint, $column);
+
+        return Str::replaceFirst($type, $type . ' using ' . $using, $sql);
     }
 
     /**

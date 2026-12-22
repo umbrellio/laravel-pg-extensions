@@ -41,15 +41,18 @@ class PostgresGrammar extends BasePostgresGrammar
 
     public function compileChange(Blueprint $blueprint, Fluent $command, ...$args)
     {
-        $this->keepUnchangedAttributes($blueprint, $command->column, $args[0] ?? $this->connection);
-        $sql = parent::compileChange($blueprint, $command, ...$args);
         $column = $command->column;
-        $using = $column->using ?? $this->wrap($column) . '::' . $this->getType($column);
-        if ($using instanceof Expression) {
-            $using = $using->getValue($this);
+        $this->keepUnchangedAttributes($blueprint, $column, $args[0] ?? $this->connection);
+        if ($column->using instanceof Expression) {
+            $column->using = $column->using->getValue($this);
         }
+        $sql = parent::compileChange($blueprint, $command, ...$args);
         $type = 'alter column ' . $this->wrap($column) . ' type ' . $this->getType($column)
             . $this->modifyCollate($blueprint, $column);
+        if (Str::contains($sql, $type . ' using ')) {
+            return $sql;
+        }
+        $using = $column->using ?? $this->wrap($column) . '::' . $this->getType($column);
 
         return Str::replaceFirst($type, $type . ' using ' . $using, $sql);
     }

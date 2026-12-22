@@ -68,7 +68,7 @@ class ExtensionStub extends AbstractExtension
     public static function getMixins(): array
     {
         return [
-            \Umbrellio\Postgres\Tests\Unit\Extensions\InvalidComponentStub::class => Blueprint::class,
+            InvalidComponentStub::class => Blueprint::class,
         ];
     }
 }

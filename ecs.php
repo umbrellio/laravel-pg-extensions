@@ -3,33 +3,30 @@
 declare(strict_types=1);
 
 use PhpCsFixer\Fixer\Operator\BinaryOperatorSpacesFixer;
+use PhpCsFixer\Fixer\Phpdoc\GeneralPhpdocAnnotationRemoveFixer;
 use PhpCsFixer\Fixer\PhpUnit\PhpUnitTestAnnotationFixer;
 use PhpCsFixer\Fixer\Strict\DeclareStrictTypesFixer;
-use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+use Symplify\EasyCodingStandard\Config\ECSConfig;
 
-return static function (ContainerConfigurator $containerConfigurator): void {
-    $containerConfigurator->import(__DIR__ . '/vendor/umbrellio/code-style-php/umbrellio-cs.php');
-
-    $services = $containerConfigurator->services();
-
-    $services->set(PhpUnitTestAnnotationFixer::class)
-        ->call('configure', [[
-            'style' => 'annotation',
-        ]]);
-
-    $services->set(DeclareStrictTypesFixer::class);
-
-    $services->set(BinaryOperatorSpacesFixer::class)
-        ->call('configure', [[
-            'default' => 'single_space',
-        ]]);
-
-    $parameters = $containerConfigurator->parameters();
-
-    $parameters->set('cache_directory', '.ecs_cache');
-    $parameters->set('skip', [
-        'PhpCsFixer\Fixer\Phpdoc\GeneralPhpdocAnnotationRemoveFixer' => null,
+return ECSConfig::configure()
+    ->withSets([
+        __DIR__ . '/vendor/umbrellio/code-style-php/umbrellio-cs.php',
+    ])
+    ->withRules([
+        DeclareStrictTypesFixer::class,
+    ])
+    ->withConfiguredRule(PhpUnitTestAnnotationFixer::class, [
+        'style' => 'annotation',
+    ])
+    ->withConfiguredRule(BinaryOperatorSpacesFixer::class, [
+        'default' => 'single_space',
+    ])
+    ->withCache(__DIR__ . '/.ecs_cache')
+    ->withSkip([
+        GeneralPhpdocAnnotationRemoveFixer::class,
+        __DIR__ . '/vendor',
+        __DIR__ . '/database',
+        __DIR__ . '/build',
+        __DIR__ . '/.ecs_cache',
+        __DIR__ . '/src/.meta.php',
     ]);
-
-    $parameters->set('exclude_files', ['vendor/*', 'database/*']);
-};

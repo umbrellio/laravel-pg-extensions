@@ -6,6 +6,7 @@ namespace Umbrellio\Postgres\Schema;
 
 use Closure;
 use Illuminate\Database\Schema\PostgresBuilder as BasePostgresBuilder;
+use Illuminate\Foundation\Application;
 use Illuminate\Support\Traits\Macroable;
 
 class Builder extends BasePostgresBuilder
@@ -69,8 +70,16 @@ class Builder extends BasePostgresBuilder
      * @param string $table
      * @return Blueprint|\Illuminate\Database\Schema\Blueprint
      */
-    protected function createBlueprint($table, Closure $callback = null)
+    protected function createBlueprint($table, ?Closure $callback = null)
     {
-        return new Blueprint($this->connection, $table, $callback);
+        if (version_compare(Application::VERSION, '12.0.0', '>=')) {
+            return new Blueprint($this->connection, $table, $callback);
+        }
+
+        $prefix = $this->connection->getConfig('prefix_indexes')
+            ? $this->connection->getConfig('prefix')
+            : '';
+
+        return new Blueprint($table, $callback, $prefix);
     }
 }

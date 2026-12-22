@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Umbrellio\Postgres\Schema\Grammars;
 
+use Illuminate\Database\Connection;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Grammars\PostgresGrammar as BasePostgresGrammar;
 use Illuminate\Support\Fluent;
+use Illuminate\Support\Str;
 use Umbrellio\Postgres\Compilers\AttachPartitionCompiler;
 use Umbrellio\Postgres\Compilers\CheckCompiler;
 use Umbrellio\Postgres\Compilers\CreateCompiler;
@@ -34,6 +37,21 @@ class PostgresGrammar extends BasePostgresGrammar
             $this->getColumns($blueprint),
             compact('like', 'ifNotExists')
         );
+    }
+
+    public function compileChange(Blueprint $blueprint, Fluent $command, ...$args)
+    {
+        $this->keepUnchangedAttributes($blueprint, $command->column, $args[0] ?? $this->connection);
+        $sql = parent::compileChange($blueprint, $command, ...$args);
+        $column = $command->column;
+        $using = $column->using ?? $this->wrap($column) . '::' . $this->getType($column);
+        if ($using instanceof Expression) {
+            $using = $using->getValue($this);
+        }
+        $type = 'alter column ' . $this->wrap($column) . ' type ' . $this->getType($column)
+            . $this->modifyCollate($blueprint, $column);
+
+        return Str::replaceFirst($type, $type . ' using ' . $using, $sql);
     }
 
     /**
@@ -167,5 +185,44 @@ class PostgresGrammar extends BasePostgresGrammar
     protected function typeDaterange(Fluent $column): string
     {
         return DateRangeType::TYPE_NAME;
+    }
+
+    private function keepUnchangedAttributes(Blueprint $blueprint, Fluent $column, Connection $connection): void
+    {
+        $attributes = $column->getAttributes();
+        $keepNullable = ! array_key_exists('nullable', $attributes);
+        $keepDefault = ! array_key_exists('default', $attributes) && ! $column->useCurrent;
+        $keepComment = ! array_key_exists('comment', $attributes);
+        if (! $keepNullable && ! $keepDefault && ! $keepComment) {
+            return;
+        }
+
+        $current = collect($connection->getSchemaBuilder()->getColumns($blueprint->getTable()))
+            ->firstWhere('name', $column->name);
+        if ($current === null) {
+            return;
+        }
+
+        if ($keepNullable) {
+            $column->nullable = $current['nullable'];
+        }
+        if ($keepDefault) {
+            $column->default = $this->getUnchangedDefault($column, $current['default']);
+        }
+        if ($keepComment) {
+            $column->comment = $current['comment'];
+        }
+    }
+
+    private function getUnchangedDefault(Fluent $column, ?string $default): ?Expression
+    {
+        if ($default === null) {
+            return null;
+        }
+        if (str_starts_with($default, 'nextval(')) {
+            return in_array($column->type, $this->serials, true) ? new Expression($default) : null;
+        }
+
+        return new Expression(preg_replace("/^('(?:[^']|'')*')::[^']+$/", '$1', $default));
     }
 }
